@@ -165,3 +165,116 @@ LEFT JOIN (
 ) AS rd
     ON rd.tank_id = reg.tank_id
 ;
+
+-- Query 05: For each registered tank, count all records with ph>8.5. Show all tanks, with 0 when there are no records.
+/* Expected results:
+One row per tank (tank_id, total_above_ph)
+4 rows - TQ-01: 0 (Has ph readings but none above 8.5), TQ-02: 1, TQ-03: 1, TQ-04: 0 (no readings)
+*/
+SELECT
+    reg.tank_id,
+    COALESCE(rd.total_above_ph,0) AS total_above_ph
+FROM tank_registry AS reg
+LEFT JOIN (
+    SELECT
+        tank_id,
+        COUNT(ph) AS total_above_ph
+    FROM tank_readings
+    WHERE ph> 8.5
+    GROUP BY 
+        tank_id
+ ) AS rd
+    ON rd.tank_id = reg.tank_id
+;
+
+-- Query 05.b: For each registered tank, count all records with ph>8.5. Show all tanks, with 0 when there are no records. 
+/* Expected results:
+One row per tank (tank_id, total_above_ph)
+Wanted: 4 rows - TQ-01: 0 (Has ph readings but none above 8.5), TQ-02: 1, TQ-03: 1, TQ-04: 0 (no readings)
+Actual: 2 rows - TQ-02: 1, TQ-03: 1. The WHERE on rd.ph removes TQ-01 (all its readings are ≤ 8.5) and TQ-04 (NULL ph created by the LEFT JOIN), so the LEFT JOIN behaves like an INNER JOIN.
+**WRONG BY DESIGN - fixed in Q05.c**
+*/
+SELECT
+    reg.tank_id,
+    COUNT(rd.ph) AS total_above_ph
+FROM tank_registry AS reg
+LEFT JOIN tank_readings AS rd
+    ON rd.tank_id = reg.tank_id
+WHERE rd.ph>8.5
+GROUP BY
+    reg.tank_id
+;
+
+-- Query 05.c: For each registered tank, count all records with ph>8.5. Show all tanks, with 0 when there are no records.
+/* Expected results:
+One row per tank (tank_id, total_above_ph)
+4 rows - TQ-01: 0 (Has ph readings but none above 8.5), TQ-02: 1, TQ-03: 1, TQ-04: 0 (no readings). The NULL is created by the LEFT JOIN before COUNT runs, and COUNT(rd.ph) skips NULLs, so it returns 0. No COALESCE needed.
+*/
+SELECT
+    reg.tank_id,
+    COUNT(rd.ph) AS total_above_ph
+FROM tank_registry AS reg
+LEFT JOIN tank_readings AS rd
+    ON rd.tank_id = reg.tank_id
+    AND rd.ph>8.5
+GROUP BY
+    reg.tank_id
+;
+
+-- Query 06.a: List the tanks with no name defined, using = NULL. (WRONG BY DESIGN) = NULL is never true (NULL compared to anything is unknown), so the query returns 0 rows without an error.
+/* Expected:
+One row per tank (tank_id, tank_name)
+Wanted: 1 row - TQ-04, NULL
+Actual: 0 rows - No error
+Fixed in Q06.b
+*/
+SELECT
+    reg.tank_id,
+    reg.tank_name
+FROM tank_registry AS reg
+WHERE
+    reg.tank_name = NULL
+;
+
+-- Query 06.b: List the tanks with no name defined.
+/* Expected:
+One row per tank (tank_id, tank_name)
+1 row - TQ-04, NULL
+*/
+SELECT
+    reg.tank_id,
+    reg.tank_name
+FROM tank_registry AS reg
+WHERE
+    reg.tank_name IS NULL
+;
+
+-- Query 06.c: List all tanks except Equalization, using <>. (WRONG BY DESIGN) TQ-04 is dropped because NULL <> 'Equalization' is unknown, not true.
+/* Expected:
+One row per tank (tank_id, tank_name)
+Wanted: 3 rows - TQ-02, Neutralization; TQ-03, Coagulation; TQ-04, NULL
+Actual: 2 rows - TQ-02, Neutralization; TQ-03, Coagulation
+Fixed in Q06.d
+*/
+SELECT
+    reg.tank_id,
+    reg.tank_name
+FROM tank_registry AS reg
+WHERE
+    reg.tank_name <> 'Equalization'
+;
+
+-- Query 06.d: List all tanks except Equalization, including tanks with no name.
+/* Expected:
+One row per tank (tank_id, tank_name)
+3 rows - TQ-02, Neutralization; TQ-03, Coagulation; TQ-04, NULL
+*/
+SELECT
+    reg.tank_id,
+    reg.tank_name
+FROM tank_registry AS reg
+WHERE (
+    reg.tank_name <> 'Equalization'
+    OR reg.tank_name IS NULL
+)
+;
