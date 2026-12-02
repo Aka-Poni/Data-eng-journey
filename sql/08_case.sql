@@ -1,3 +1,5 @@
+USE sensor_lab;
+
 -- Query 01: Classify each ph reading and show ph_status column in tank_readings.
 /* <= 6.5 - Acidic
     >6.5 and <= 8.5 - Ok
