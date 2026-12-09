@@ -119,3 +119,72 @@ WHERE NOT EXISTS (
     AND tr.reading_time < '2026-11-20'
     )
 ;
+
+-- Exercise 06: List the tanks in tank_registry whose name ends with 'ation'.
+--       Columns: tank_id, tank_name
+/*
+Expected:
+1 row per tank (tank_id, tank_name)
+3 rows
+    TQ-01, Equalization
+    TQ-02, Neutralization
+    TQ-03, Coagulation
+*/
+SELECT
+    tank_id,
+    tank_name
+FROM tank_registry
+WHERE
+    tank_name LIKE '%ation'
+;
+
+-- Exercise 07: Using tank_registry_work, list every tank with a clean id
+--       (no leading/trailing spaces) and a display name: NULL OR empty
+--       tank_name must show '(no name)'. Use TRIM, NULLIF and COALESCE.
+--       Columns: clean_id, display_name
+/*
+Expected:
+1 row per tank (clean_id, display_name)
+8 rows
+    TANK-07, Sludge Thickening
+    TQ-01, Equalization
+    TQ-02, Neutralization
+    TQ-03, Coagulation
+    TQ-04, (no name)
+    TQ-05, Filtration
+    TQ-06, (no name)
+    TQ-100, Flotation
+Note: TQ-04 has NULL name, TQ-06 has empty name.
+*/
+SELECT
+    TRIM(tank_id) AS clean_id,
+    COALESCE(NULLIF(tank_name, ''), '(no name)') AS display_name
+FROM tank_registry_work
+ORDER BY
+    clean_id
+;
+
+-- Exercise 08 (optional): For each tank, show the first and the last reading
+--       time on 2026-11-19. Use a half-open date range.
+--       Columns: tank_id, first_reading, last_reading
+/*
+Expected:
+1 row per tank (tank_id, first_reading, last_reading)
+3 rows
+    TQ-01, 2026-11-19 08:00:00, 2026-11-19 16:00:00
+    TQ-02, 2026-11-19 08:00:00, 2026-11-19 20:00:00
+    TQ-03, 2026-11-19 08:00:00, 2026-11-19 16:00:00
+*/
+SELECT
+    tank_id,
+    MIN(reading_time) AS first_reading,
+    MAX(reading_time) AS last_reading
+FROM tank_readings
+WHERE
+    reading_time >= '2026-11-19'
+    AND reading_time < '2026-11-20'
+GROUP BY
+    tank_id
+ORDER BY
+    tank_id
+;
