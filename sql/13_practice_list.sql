@@ -527,3 +527,161 @@ GROUP BY
 ORDER BY
     reg.tank_id
 ;
+
+-- Exercise 16: refactoring of Ex07
+-- Rewrite Ex07 using a derived table: compute clean_id and the display name
+-- inside the subquery, and let the outer query only SELECT and ORDER BY
+-- the derived columns (no alias trick in ORDER BY).
+/*
+Expected:
+1 row per tank (clean_id, display_name)
+8 rows
+    TANK-07, Sludge Thickening
+    TQ-01, Equalization
+    TQ-02, Neutralization
+    TQ-03, Coagulation
+    TQ-04, (no name)
+    TQ-05, Filtration
+    TQ-06, (no name)
+    TQ-100, Flotation
+Note: TQ-04 has NULL name, TQ-06 has empty name.
+*/
+SELECT
+    clean_id,
+    display_name
+FROM (
+    SELECT
+        TRIM(tank_id) AS clean_id,
+        COALESCE(NULLIF(tank_name, ''), '(no name)') AS display_name
+    FROM tank_registry_work
+) AS clean
+ORDER BY
+    clean_id
+;
+
+-- Exercise 17: fan-out on purpose
+-- 17.a: For each tank in tank_registry, count its readings (tank_readings)
+-- and its maintenance records (tank_maintenance_work) in ONE query with
+-- two LEFT JOINs and no subquery.
+-- Predict the (wrong) numbers BEFORE running and explain them in the Note.
+/*
+Expected:
+1 row per tank (tank_id, readings_count, maint_count)
+4 rows
+    TQ-01, 12, 12
+    TQ-02, 7, 7
+    TQ-03, 7, 7
+    TQ-04, 0, 0
+Note: each reading of a tank is matched with every maintenance of that tank
+before COUNT runs, so the counts get multiplied (TQ-01: 6 x 2 = 12).
+With only 1 maintenance (TQ-03) the reading count looks right and hides the fan-out.
+*/
+SELECT
+    reg.tank_id,
+    COUNT(tr.reading_id) AS readings_count,
+    COUNT(mt.maintenance_id) AS maint_count
+FROM tank_registry AS reg
+LEFT JOIN tank_readings AS tr
+    ON tr.tank_id = reg.tank_id
+LEFT JOIN tank_maintenance_work AS mt
+    ON mt.tank_id = reg.tank_id
+GROUP BY
+    reg.tank_id
+ORDER BY
+    reg.tank_id
+;
+
+-- 17.b: Fix 17.a (aggregate before you join or another way).
+/*
+Expected:
+1 row per tank (tank_id, readings_count, maint_count)
+4 rows
+    TQ-01, 6, 2
+    TQ-02, 7, 1
+    TQ-03, 7, 1
+    TQ-04, 0, 0
+*/
+SELECT
+    reg.tank_id,
+    COALESCE(tr.readings_count, 0) AS readings_count,
+    COALESCE(mt.maint_count, 0) AS maint_count
+FROM tank_registry AS reg
+LEFT JOIN (
+    SELECT
+        tank_id,
+        COUNT(*) AS readings_count
+    FROM tank_readings
+    GROUP BY
+        tank_id
+) AS tr
+    ON tr.tank_id = reg.tank_id
+LEFT JOIN (
+    SELECT
+        tank_id,
+        COUNT(*) AS maint_count
+    FROM tank_maintenance_work
+    GROUP BY
+        tank_id
+) AS mt
+    ON mt.tank_id = reg.tank_id
+ORDER BY
+    reg.tank_id
+;
+
+-- Exercise 18: DELETE with dry run
+-- On tank_readings_work (recreate it first, idempotent), delete every
+-- reading with pH OUTSIDE the 6.5-8.5 range.
+-- Steps: dry run (SELECT/COUNT with the same WHERE) -> START TRANSACTION
+-- -> DELETE -> check -> ROLLBACK -> check again.
+/*
+Expected:
+Before: 20 rows in tank_readings_work
+Dry run: 4 rows to delete (pH 5.85, 6.12, 8.74, 8.91)
+Rows affected: 4 (DELETE message)
+After DELETE: 16 rows
+After ROLLBACK: 20 rows
+*/
+DROP TABLE IF EXISTS tank_readings_work;
+CREATE TABLE tank_readings_work LIKE tank_readings;
+INSERT INTO tank_readings_work
+    SELECT *
+    FROM tank_readings
+;
+
+-- Before:
+SELECT
+    COUNT(*) AS total_readings
+FROM tank_readings_work
+;
+
+-- Dry run:
+SELECT
+    COUNT(*) AS readings_to_delete
+FROM tank_readings_work
+WHERE
+    ph < 6.5
+    OR ph > 8.5
+;
+
+START TRANSACTION;
+
+-- Rows affected: read message after running
+DELETE FROM tank_readings_work
+WHERE
+    ph < 6.5
+    OR ph > 8.5
+;
+
+-- After Delete:
+SELECT
+    COUNT(*) AS total_readings
+FROM tank_readings_work
+;
+
+ROLLBACK;
+
+-- After rollback:
+SELECT
+    COUNT(*) AS total_readings
+FROM tank_readings_work
+;
